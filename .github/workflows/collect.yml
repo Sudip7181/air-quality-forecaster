@@ -1,0 +1,24 @@
+name: Collect data
+on:
+  schedule:
+    - cron: "23 2 * * *" # 07:53 in New Delhi. Not on the hour, when GitHub is busiest.
+  workflow_dispatch: # adds a "Run workflow" button
+concurrency: collect
+jobs:
+  collect:
+    # Skipped until the DATABASE_READY repository variable is set to "yes".
+    if: vars.DATABASE_READY == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SECRET_KEY: ${{ secrets.SECRET_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python manage.py migrate
+      - run: python manage.py collect
