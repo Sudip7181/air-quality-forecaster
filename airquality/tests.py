@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
+from django.core.cache import cache
 from django.core.management import CommandError, call_command
 from django.test import SimpleTestCase, TestCase
 
@@ -108,8 +109,12 @@ class ForecastingTests(SimpleTestCase):
         target = date(2025, 2, 20)  # day 50
         changed = hourly.copy()
         changed[changed.index >= str(target)] = 9999
-        self.assertEqual(forecasting.forecast(hourly, target), forecasting.forecast(changed, target))
-        self.assertEqual(forecasting.forecast(hourly, target)[0], date(2025, 2, 19))
+        based_on, predicted, baseline = forecasting.forecast(hourly, target)
+        changed_based_on, changed_predicted, changed_baseline = forecasting.forecast(changed, target)
+        self.assertEqual(based_on, date(2025, 2, 19))
+        self.assertEqual((based_on, baseline), (changed_based_on, changed_baseline))
+        # The trees run in parallel and are added up in any order, so the last decimal can differ.
+        self.assertAlmostEqual(predicted, changed_predicted, places=6)
 
     def test_evaluate_trains_only_on_earlier_years(self):
         table = forecasting.evaluate(made_up_hours(500), 2, [2026])
@@ -134,3 +139,55 @@ class ForecastCommandTests(TestCase):
         self.assertEqual(saved.target_date, today.date() + timedelta(days=1))
         self.assertEqual(saved.days_ahead, 2)
         self.assertAlmostEqual(saved.predicted, 50)
+
+
+class DashboardTests(TestCase):
+    def setUp(self):
+        cache.clear()  # the page is cached for 15 minutes
+        self.station = Station.objects.get()
+        self.today = pd.Timestamp.now(tz=self.station.timezone).normalize()
+
+    def add_day(self, days_ago, value, hours=24):
+        start = self.today - timedelta(days=days_ago)
+        Reading.objects.bulk_create(
+            Reading(station=self.station, time=start + timedelta(hours=h), pm25=value) for h in range(hours)
+        )
+
+    def add_forecast(self, days_ago, predicted, baseline):
+        day = self.today.date() - timedelta(days=days_ago)
+        Forecast.objects.create(
+            station=self.station, target_date=day, based_on=day - timedelta(days=2),
+            predicted=predicted, baseline=baseline,
+        )
+
+    def test_page_works_with_an_empty_database(self):
+        self.assertContains(self.client.get("/"), "No forecast yet")
+
+    def test_shows_the_newest_forecast_and_its_band(self):
+        self.add_forecast(-1, predicted=130, baseline=100)
+        response = self.client.get("/")
+        self.assertContains(response, "<strong>130</strong>")
+        self.assertContains(response, "Very poor")
+
+    def test_an_old_forecast_is_not_shown_as_current(self):
+        self.add_forecast(10, predicted=130, baseline=100)
+        self.assertContains(self.client.get("/"), "No newer forecast has been made")
+
+    def test_accuracy_only_counts_days_that_were_measured(self):
+        self.add_day(3, 100)
+        self.add_day(2, 100, hours=17)  # too few hours to count
+        for days_ago in [3, 2, -1]:
+            self.add_forecast(days_ago, predicted=110, baseline=130)
+        record = self.client.get("/").context["record"]
+        self.assertEqual((record["days"], record["model_error"], record["baseline_error"]), (1, 10, 30))
+
+    def test_bad_range_falls_back_to_30_days(self):
+        for bad in ["abc", "7", "999999"]:
+            self.assertEqual(self.client.get("/", {"days": bad}).context["days"], 30)
+
+    def test_database_and_pandas_agree_on_daily_averages(self):
+        self.add_day(3, 80)
+        self.add_day(2, 90, hours=18)
+        self.add_day(1, 95, hours=17)
+        from_pandas = forecasting.daily_averages(forecasting.load_hourly(self.station)).dropna()
+        self.assertEqual(self.station.daily_averages(), {t.date(): v for t, v in from_pandas.items()})

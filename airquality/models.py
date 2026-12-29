@@ -1,4 +1,10 @@
+from zoneinfo import ZoneInfo
+
 from django.db import models
+from django.db.models import Avg, Count
+from django.db.models.functions import TruncDate
+
+MIN_HOURS = 18  # a day counts only if at least this many of its 24 hours were measured
 
 
 class Station(models.Model):
@@ -15,6 +21,16 @@ class Station(models.Model):
 
     def __str__(self):
         return f"{self.name}, {self.city}"
+
+    def daily_averages(self):
+        """{date: average PM2.5} in local time. The database does the work, so little is sent."""
+        days = (
+            self.readings.values(day=TruncDate("time", tzinfo=ZoneInfo(self.timezone)))
+            .annotate(average=Avg("pm25"), hours=Count("id"))
+            .filter(hours__gte=MIN_HOURS)
+            .order_by("day")
+        )
+        return {row["day"]: row["average"] for row in days}
 
 
 class Reading(models.Model):

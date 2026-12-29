@@ -1,0 +1,15 @@
+# Tells Render how to run the website. The daily job runs on GitHub Actions instead.
+services:
+  - type: web
+    name: air-quality-forecaster
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --no-input
+    startCommand: gunicorn config.wsgi --workers 1 --threads 4
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false # Render asks for this once. Use the Neon connection string.
