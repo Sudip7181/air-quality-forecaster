@@ -63,3 +63,23 @@ class JobRun(models.Model):
     readings_rejected = models.PositiveIntegerField(default=0)
     weather_added = models.PositiveIntegerField(default=0)
     error = models.TextField(blank=True)
+
+
+class Forecast(models.Model):
+    """A forecast of one day's average PM2.5, saved before that day happens."""
+
+    station = models.ForeignKey(Station, on_delete=models.CASCADE, related_name="forecasts")
+    target_date = models.DateField(help_text="The day being predicted")
+    based_on = models.DateField(help_text="The newest complete day the model could see")
+    predicted = models.FloatField(help_text="µg/m³")
+    baseline = models.FloatField(help_text="Same as the last known day, µg/m³")
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["station", "target_date"], name="one_forecast_per_day")
+        ]
+
+    @property
+    def days_ahead(self):
+        return (self.target_date - self.based_on).days

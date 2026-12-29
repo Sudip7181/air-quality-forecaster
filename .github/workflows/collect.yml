@@ -1,4 +1,4 @@
-name: Collect data
+name: Collect data and forecast
 on:
   schedule:
     - cron: "23 2 * * *" # 07:53 in New Delhi. Not on the hour, when GitHub is busiest.
@@ -22,3 +22,4 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python manage.py migrate
       - run: python manage.py collect
+      - run: python manage.py forecast

@@ -1,11 +1,13 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import patch
 
+import numpy as np
+import pandas as pd
 from django.core.management import CommandError, call_command
 from django.test import SimpleTestCase, TestCase
 
-from airquality import sources
-from airquality.models import JobRun, Reading, Station
+from airquality import forecasting, sources
+from airquality.models import Forecast, JobRun, Reading, Station
 
 HEADER = "location_id,sensors_id,location,datetime,lat,lon,parameter,units,value\n"
 
@@ -81,3 +83,54 @@ class CollectTests(TestCase):
             call_command("collect", verbosity=0)
         self.assertCountEqual(JobRun.objects.values_list("status", flat=True), ["failed", "ok"])
         self.assertIn("no network", JobRun.objects.get(status="failed").error)
+
+
+def made_up_hours(days, start="2025-01-01"):
+    """Hourly values where every hour of day 0 is 0, of day 1 is 1, and so on."""
+    index = pd.date_range(start, periods=days * 24, freq="h")
+    return pd.Series(np.repeat(np.arange(days, dtype=float), 24), index=index)
+
+
+class ForecastingTests(SimpleTestCase):
+    def test_days_with_too_few_hours_do_not_count(self):
+        hourly = made_up_hours(2).iloc[: 24 + 17]
+        self.assertEqual(forecasting.daily_averages(hourly).notna().tolist(), [True, False])
+
+    def test_examples_only_use_days_before_the_target(self):
+        examples = forecasting.build_examples(made_up_hours(30), days_ahead=5)
+        # Each day's value is its number, so the gap between answer and input is the days ahead.
+        self.assertTrue((examples["actual"] - examples["last_day"] == 5).all())
+        self.assertTrue((examples["last_day"] - examples["day_before"] == 1).all())
+        self.assertEqual(examples["actual"].iloc[-1], 29)
+
+    def test_forecast_ignores_the_target_day_and_later(self):
+        hourly = made_up_hours(60)
+        target = date(2025, 2, 20)  # day 50
+        changed = hourly.copy()
+        changed[changed.index >= str(target)] = 9999
+        self.assertEqual(forecasting.forecast(hourly, target), forecasting.forecast(changed, target))
+        self.assertEqual(forecasting.forecast(hourly, target)[0], date(2025, 2, 19))
+
+    def test_evaluate_trains_only_on_earlier_years(self):
+        table = forecasting.evaluate(made_up_hours(500), 2, [2026])
+        # Values rise forever, so a model that has not seen 2026 cannot predict above 2025's highest value.
+        self.assertGreater(table.loc[2026, "model"], 60)
+        self.assertEqual(table.loc[2026, "same_as_last_day"], 2)
+
+    def test_old_data_is_refused(self):
+        with self.assertRaises(forecasting.NotEnoughData):
+            forecasting.forecast(made_up_hours(60), date(2025, 3, 20))
+
+
+class ForecastCommandTests(TestCase):
+    def test_saves_one_forecast_for_tomorrow(self):
+        station = Station.objects.get()  # New Delhi, added by the migration
+        today = pd.Timestamp.now(tz=station.timezone).normalize()
+        hours = pd.date_range(today - timedelta(days=60), today, freq="h", inclusive="left")
+        Reading.objects.bulk_create(Reading(station=station, time=t, pm25=50) for t in hours)
+        call_command("forecast", verbosity=0)
+        call_command("forecast", verbosity=0)
+        saved = Forecast.objects.get()
+        self.assertEqual(saved.target_date, today.date() + timedelta(days=1))
+        self.assertEqual(saved.days_ahead, 2)
+        self.assertAlmostEqual(saved.predicted, 50)
