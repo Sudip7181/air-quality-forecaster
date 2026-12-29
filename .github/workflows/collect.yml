@@ -1,4 +1,4 @@
-name: Collect data and forecast
+name: Collect data, forecast and alert
 on:
   schedule:
     - cron: "23 2 * * *" # 07:53 in New Delhi. Not on the hour, when GitHub is busiest.
@@ -13,6 +13,9 @@ jobs:
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       SECRET_KEY: ${{ secrets.SECRET_KEY }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      ALERT_LIMIT: ${{ vars.ALERT_LIMIT }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,3 +26,4 @@ jobs:
       - run: python manage.py migrate
       - run: python manage.py collect
       - run: python manage.py forecast
+      - run: python manage.py alert

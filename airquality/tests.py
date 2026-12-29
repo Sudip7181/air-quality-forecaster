@@ -1,11 +1,13 @@
 from datetime import date, datetime, timedelta, timezone
+from io import StringIO
 from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
+import requests
 from django.core.cache import cache
 from django.core.management import CommandError, call_command
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from airquality import forecasting, sources
 from airquality.models import Forecast, JobRun, Reading, Station
@@ -191,3 +193,42 @@ class DashboardTests(TestCase):
         self.add_day(1, 95, hours=17)
         from_pandas = forecasting.daily_averages(forecasting.load_hourly(self.station)).dropna()
         self.assertEqual(self.station.daily_averages(), {t.date(): v for t, v in from_pandas.items()})
+
+
+@override_settings(TELEGRAM_BOT_TOKEN="secret-token", TELEGRAM_CHAT_ID="1", ALERT_LIMIT=120)
+@patch("airquality.management.commands.alert.requests.post")
+class AlertTests(TestCase):
+    def add_forecast(self, days_from_now, predicted):
+        station = Station.objects.get()
+        day = pd.Timestamp.now(tz=station.timezone).date() + timedelta(days=days_from_now)
+        return Forecast.objects.create(
+            station=station, target_date=day, based_on=day - timedelta(days=5), predicted=predicted, baseline=0
+        )
+
+    def test_bad_day_is_announced_once(self, post):
+        self.add_forecast(1, 224)
+        call_command("alert", stdout=StringIO())
+        call_command("alert", stdout=StringIO())
+        self.assertEqual(post.call_count, 1)
+        self.assertIn("224 µg/m³ (Very poor)", post.call_args.kwargs["json"]["text"])
+
+    def test_no_message_for_clean_or_past_days(self, post):
+        self.add_forecast(1, 120)
+        self.add_forecast(0, 224)
+        call_command("alert", stdout=StringIO())
+        post.assert_not_called()
+
+    def test_failed_message_is_retried_next_time_and_hides_the_token(self, post):
+        forecast = self.add_forecast(1, 224)
+        post.side_effect = requests.ConnectionError("https://api.telegram.org/botsecret-token/sendMessage")
+        with self.assertRaises(CommandError) as caught:
+            call_command("alert", stdout=StringIO())
+        self.assertNotIn("secret-token", str(caught.exception))
+        forecast.refresh_from_db()
+        self.assertFalse(forecast.alert_sent)
+
+    @override_settings(TELEGRAM_BOT_TOKEN="")
+    def test_does_nothing_until_telegram_is_set_up(self, post):
+        self.add_forecast(1, 224)
+        call_command("alert", stdout=StringIO())
+        post.assert_not_called()

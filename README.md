@@ -5,8 +5,8 @@ tomorrow's average. Built with Django and PostgreSQL.
 
 ![The dashboard, showing a forecast of 224 for 30 December 2026](docs/dashboard.png)
 
-**Status:** data collection, analysis, the forecast and the dashboard are done. Putting it online and alerts
-come next.
+**Status:** data collection, analysis, the forecast, the dashboard and alerts are done. Putting it online
+comes next.
 
 ## What the data says
 
@@ -63,6 +63,18 @@ instead of every hour. The page is cached for 15 minutes. Charts use [Chart.js](
 is included in the repository.
 
 `render.yaml` holds the settings for hosting the site on Render's free plan.
+
+## Alerts
+
+`python manage.py alert` sends a Telegram message when tomorrow's forecast is above 120 µg/m³, which is where
+India's "Very poor" band starts. Each forecast day is announced at most once.
+
+The limit was chosen by testing on 2023 to 2026, five days ahead. At 120, 78% of alerts were right and 94% of
+days above the limit were caught. At 250 ("Severe"), only 2% were caught, because the model rarely predicts
+extreme days. The limit can be changed with `ALERT_LIMIT`.
+
+To receive alerts, create a bot with [@BotFather](https://t.me/BotFather) and set `TELEGRAM_BOT_TOKEN` and
+`TELEGRAM_CHAT_ID`. Without them, the command does nothing.
 
 ## How collection works
 
