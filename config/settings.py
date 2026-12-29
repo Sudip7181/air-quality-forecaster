@@ -60,6 +60,11 @@ DATABASES = {
     "default": dj_database_url.config(default="postgres://postgres:postgres@localhost:5432/airquality")
 }
 
+# Alerts are sent only if the bot token and chat id are set.
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
+ALERT_LIMIT = float(os.environ.get("ALERT_LIMIT") or 120)  # µg/m³. Above 120 is "Very poor".
+
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 

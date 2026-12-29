@@ -90,6 +90,7 @@ class Forecast(models.Model):
     predicted = models.FloatField(help_text="µg/m³")
     baseline = models.FloatField(help_text="Same as the last known day, µg/m³")
     updated = models.DateTimeField(auto_now=True)
+    alert_sent = models.BooleanField(default=False)
 
     class Meta:
         constraints = [
