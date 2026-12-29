@@ -9,7 +9,7 @@ from django.core.cache import cache
 from django.core.management import CommandError, call_command
 from django.test import SimpleTestCase, TestCase, override_settings
 
-from airquality import forecasting, sources
+from airquality import bands, forecasting, sources
 from airquality.models import Forecast, JobRun, Reading, Station
 
 HEADER = "location_id,sensors_id,location,datetime,lat,lon,parameter,units,value\n"
@@ -232,3 +232,14 @@ class AlertTests(TestCase):
         self.add_forecast(1, 224)
         call_command("alert", stdout=StringIO())
         post.assert_not_called()
+
+
+class BandTests(SimpleTestCase):
+    def test_band_limits(self):
+        names = [bands.band_for(v)["name"] for v in [0, 30, 31, 120, 121, 250, 251, 900]]
+        self.assertEqual(
+            names, ["Good", "Good", "Satisfactory", "Poor", "Very poor", "Very poor", "Severe", "Severe"]
+        )
+
+    def test_scale_position_stays_on_the_scale_and_in_the_right_band(self):
+        self.assertEqual([bands.scale_position(v) for v in [0, 30, 60, 250, 500, 900]], [0, 16.7, 33.3, 83.3, 100, 100])

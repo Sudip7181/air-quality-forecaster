@@ -59,7 +59,8 @@ tests used the actual weather. A real weather forecast is less accurate, so the 
 
 One Django page shows tomorrow's forecast, recent daily averages, how accurate past forecasts turned out to be
 and the pattern across the year. PostgreSQL works out the daily averages, so only one row per day is sent
-instead of every hour. The page is cached for 15 minutes. Charts use [Chart.js](https://www.chartjs.org), which
+instead of every hour. Colours follow India's six official bands, from Good to Severe, and always come with a name or number.
+The page is cached for 15 minutes. Charts use [Chart.js](https://www.chartjs.org), which
 is included in the repository.
 
 `render.yaml` holds the settings for hosting the site on Render's free plan.
