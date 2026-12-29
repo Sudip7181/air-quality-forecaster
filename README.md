@@ -1,9 +1,9 @@
 # Air Quality Forecaster
 
-Collects PM2.5 (fine dust) readings and weather for New Delhi every day, and will forecast
+Collects PM2.5 (fine dust) readings and weather for New Delhi every day, and forecasts
 tomorrow's average. Built with Django and PostgreSQL.
 
-**Status:** data collection and analysis are done. The forecast, dashboard and alerts come next.
+**Status:** data collection, analysis and the forecast are done. The dashboard and alerts come next.
 
 ## What the data says
 
@@ -17,6 +17,41 @@ From ten years of hourly readings (November 2016 to December 2026):
 
 The charts and code are in [analysis/new_delhi.ipynb](analysis/new_delhi.ipynb).
 
+## How good is the forecast?
+
+Each year from 2020 to 2026 was predicted by a model trained only on earlier data. The table shows the
+average error in µg/m³, so lower is better.
+
+| Forecast | 2 days ahead | 5 days ahead |
+| --- | --- | --- |
+| **Random forest** | **28.6** | **32.1** |
+| Same as the last known day | 32.6 | 40.1 |
+| Usual level for the month | 34.2 | 34.4 |
+
+- **Two days ahead is the best case.** The job runs in the morning, when yesterday is the newest complete
+  day. There the model beat both simple guesses in every year.
+- **Five days ahead is the situation today,** because the free archive runs about four days behind. The
+  model still beats "same as the last known day" every year, but it is only slightly better than the usual
+  level for the month, and in 2024 it was slightly worse. Fresher data is the most useful next improvement.
+
+`python manage.py evaluate` prints the results for each year.
+
+## How the forecast works
+
+`python manage.py forecast` predicts tomorrow's average for every active station:
+
+1. Works out daily averages, skipping days with fewer than 18 measured hours.
+2. Describes the newest complete day: its average, the day before, the last week, the evening and the time
+   of year.
+3. Trains a random forest on the full history, for the exact number of days between that day and tomorrow.
+4. Saves the forecast next to the baseline, so they can be compared once the real value arrives.
+
+Training takes a few seconds, so there is no model file to store or keep up to date. If the newest complete
+day is more than seven days before the target, no forecast is made.
+
+Weather is not used by the model yet. In tests it helped by about 2 µg/m³ at five days ahead, but those
+tests used the actual weather. A real weather forecast is less accurate, so the gain would be smaller.
+
 ## How collection works
 
 `python manage.py collect` does this for every active station:
@@ -28,7 +63,7 @@ The charts and code are in [analysis/new_delhi.ipynb](analysis/new_delhi.ipynb).
 5. Records the run, so failures are easy to see in the admin site.
 
 The first run downloads about ten years of history and takes around a minute. A GitHub Actions
-schedule is included for daily runs.
+schedule is included to collect data and forecast every day.
 
 | Table | One row is |
 | --- | --- |
@@ -36,6 +71,7 @@ schedule is included for daily runs.
 | Reading | One measured hour of PM2.5 |
 | Weather | One hour of modelled weather |
 | JobRun | One collection, with its result |
+| Forecast | One day's prediction, with the baseline |
 
 ## Run it yourself
 
@@ -47,6 +83,7 @@ export DEBUG=1
 export DATABASE_URL=postgres://postgres:postgres@localhost:5432/airquality
 python manage.py migrate
 python manage.py collect
+python manage.py forecast
 python manage.py test
 ```
 
