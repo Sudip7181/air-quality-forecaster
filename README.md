@@ -3,7 +3,10 @@
 Collects PM2.5 (fine dust) readings and weather for New Delhi every day, and forecasts
 tomorrow's average. Built with Django and PostgreSQL.
 
-**Status:** data collection, analysis and the forecast are done. The dashboard and alerts come next.
+![The dashboard, showing a forecast of 224 for 30 December 2026](docs/dashboard.png)
+
+**Status:** data collection, analysis, the forecast and the dashboard are done. Putting it online and alerts
+come next.
 
 ## What the data says
 
@@ -52,6 +55,15 @@ day is more than seven days before the target, no forecast is made.
 Weather is not used by the model yet. In tests it helped by about 2 µg/m³ at five days ahead, but those
 tests used the actual weather. A real weather forecast is less accurate, so the gain would be smaller.
 
+## The dashboard
+
+One Django page shows tomorrow's forecast, recent daily averages, how accurate past forecasts turned out to be
+and the pattern across the year. PostgreSQL works out the daily averages, so only one row per day is sent
+instead of every hour. The page is cached for 15 minutes. Charts use [Chart.js](https://www.chartjs.org), which
+is included in the repository.
+
+`render.yaml` holds the settings for hosting the site on Render's free plan.
+
 ## How collection works
 
 `python manage.py collect` does this for every active station:
@@ -85,6 +97,7 @@ python manage.py migrate
 python manage.py collect
 python manage.py forecast
 python manage.py test
+python manage.py runserver   # then open http://localhost:8000
 ```
 
 To open the analysis notebook, also run `pip install -r requirements-analysis.txt`, then `jupyter lab`.

@@ -1,0 +1,75 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ station.city }} air quality forecast</title>
+  <meta name="description" content="Tomorrow's average PM2.5 in {{ station.city }}, predicted from ten years of readings.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="{% static 'airquality/dashboard.css' %}">
+</head>
+<body>
+<header>
+  <h1>{{ station.city }} air quality forecast</h1>
+  <p>Fine dust (PM2.5) measured at the {{ station.name }}, and a prediction for tomorrow.</p>
+</header>
+<main>
+
+<section class="forecast">
+  {% if forecast %}
+  <h2>{% if is_current %}Forecast for {{ forecast.target_date|date:"l j F" }}{% else %}Latest forecast, for {{ forecast.target_date|date:"j F Y" }}{% endif %}</h2>
+  <p class="big"><strong>{{ forecast.predicted|floatformat:0 }}</strong> µg/m³ <span class="band">{{ band.name }}</span></p>
+  <p>{{ band.advice }}</p>
+  <p class="note">
+    {% if not is_current %}No newer forecast has been made. {% endif %}Based on readings up to {{ forecast.based_on|date:"j F" }}, {{ forecast.days_ahead }} day{{ forecast.days_ahead|pluralize }} before the forecast day.
+    The simple guess, "same as the last known day", is {{ forecast.baseline|floatformat:0 }}.
+  </p>
+  {% else %}
+  <h2>No forecast yet</h2>
+  <p>The first forecast appears after the daily job has run.</p>
+  {% endif %}
+</section>
+
+<section>
+  <div class="heading">
+    <h2>Daily average PM2.5</h2>
+    <nav aria-label="Time range">
+      {% for value, label in ranges.items %}<a href="?days={{ value }}"{% if value == days %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    </nav>
+  </div>
+  <div class="chart"><canvas id="history" role="img" aria-label="Line chart of measured daily average PM2.5, with forecasts as points"></canvas></div>
+  <p class="note">Gaps are days with fewer than 18 measured hours. {% if last_day %}The newest complete day is {{ last_day|date:"j F Y" }}, because the free data archive runs a few days behind.{% endif %}</p>
+</section>
+
+<section>
+  <h2>How accurate is it?</h2>
+  {% if record %}
+  <p>Over {{ record.days }} forecast{{ record.days|pluralize }} checked so far, the model was wrong by <strong>{{ record.model_error|floatformat:0 }} µg/m³</strong> on average. The simple guess was wrong by {{ record.baseline_error|floatformat:0 }}.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Day</th><th>Forecast</th><th>Guess</th><th>Measured</th><th>Error</th></tr></thead>
+    <tbody>{% for row in record.recent %}
+      <tr><td>{{ row.date|date:"j M" }}</td><td>{{ row.predicted|floatformat:0 }}</td><td>{{ row.baseline|floatformat:0 }}</td><td>{{ row.actual|floatformat:0 }}</td><td>{{ row.error|floatformat:0 }}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <p>No saved forecast can be checked yet. Each one appears here once its day has been measured.</p>
+  {% endif %}
+  <p class="note">In tests on 2020 to 2026, forecasting five days ahead, the model was wrong by 32 µg/m³ on average. "Same as the last known day" was wrong by 40, and the usual level for the month by 34.</p>
+</section>
+
+<section>
+  <h2>Winter is the problem</h2>
+  <div class="chart"><canvas id="months" role="img" aria-label="Bar chart of the typical day's PM2.5 in each month"></canvas></div>
+  <p class="note">The typical (median) day in each month, from all readings since {{ station.history_start|date:"F Y" }}.</p>
+</section>
+
+</main>
+<footer>
+  <p>PM2.5 from <a href="https://openaq.org">OpenAQ</a>. Bands follow India's National Air Quality Index. <a href="https://github.com/Sudip7181/air-quality-forecaster">Code and method on GitHub</a>.
+  {% if last_run %}Data last checked {{ last_run.started|date:"j F Y, H:i" }} UTC{% if last_run.status == "failed" %}, but that check failed{% endif %}.{% endif %}</p>
+</footer>
+{{ charts|json_script:"chart-data" }}
+<script src="{% static 'airquality/chart.min.js' %}"></script>
+<script src="{% static 'airquality/dashboard.js' %}"></script>
+</body>
+</html>

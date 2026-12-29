@@ -8,7 +8,8 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestRegressor
 
-MIN_HOURS = 18  # a day counts only if at least this many of its 24 hours were measured
+from .models import MIN_HOURS
+
 MAX_DAYS_AHEAD = 7  # refuse to forecast from data older than this
 FEATURES = ["last_day", "day_before", "last_week", "last_evening", "season_sin", "season_cos"]
 
