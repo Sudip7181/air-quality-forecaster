@@ -108,8 +108,12 @@ class ForecastingTests(SimpleTestCase):
         target = date(2025, 2, 20)  # day 50
         changed = hourly.copy()
         changed[changed.index >= str(target)] = 9999
-        self.assertEqual(forecasting.forecast(hourly, target), forecasting.forecast(changed, target))
-        self.assertEqual(forecasting.forecast(hourly, target)[0], date(2025, 2, 19))
+        based_on, predicted, baseline = forecasting.forecast(hourly, target)
+        changed_based_on, changed_predicted, changed_baseline = forecasting.forecast(changed, target)
+        self.assertEqual(based_on, date(2025, 2, 19))
+        self.assertEqual((based_on, baseline), (changed_based_on, changed_baseline))
+        # The trees run in parallel and are added up in any order, so the last decimal can differ.
+        self.assertAlmostEqual(predicted, changed_predicted, places=6)
 
     def test_evaluate_trains_only_on_earlier_years(self):
         table = forecasting.evaluate(made_up_hours(500), 2, [2026])
