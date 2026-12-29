@@ -17,8 +17,8 @@ ARCHIVE_URL = "https://openaq-data-archive.s3.amazonaws.com/"
 WEATHER_URL = "https://archive-api.open-meteo.com/v1/archive"
 XML_NAMESPACE = {"s3": "http://s3.amazonaws.com/doc/2006-03-01/"}
 
-# The embassy monitor reports 985 when it is at its limit or faulty, and negative numbers
-# (often -999) when a reading is missing.
+# Embassy monitors report 985 or 1985 when they are at their limit or faulty, and negative
+# numbers (often -999) when a reading is missing.
 MONITOR_LIMIT = 985
 
 WEATHER_FIELDS = {
