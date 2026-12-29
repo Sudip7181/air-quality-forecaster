@@ -3,7 +3,19 @@
 Collects PM2.5 (fine dust) readings and weather for New Delhi every day, and will forecast
 tomorrow's average. Built with Django and PostgreSQL.
 
-**Status:** data collection works. The analysis, forecast, dashboard and alerts come next.
+**Status:** data collection and analysis are done. The forecast, dashboard and alerts come next.
+
+## What the data says
+
+From ten years of hourly readings (November 2016 to December 2026):
+
+- **Winter is the problem.** The typical day is 190 µg/m³ in November to January and 30 in July to September.
+- **Winter nights are worst.** The average falls from 231 at 1 am to 138 at 5 pm.
+- **Wind helps.** The windiest winter days have about 30% less PM2.5 than the calmest.
+- **Missing data can mislead.** 2022 has the highest simple average, but only because its clean months are
+  missing. Compared with the same months in other years, it was 7% below usual.
+
+The charts and code are in [analysis/new_delhi.ipynb](analysis/new_delhi.ipynb).
 
 ## How collection works
 
@@ -11,7 +23,7 @@ tomorrow's average. Built with Django and PostgreSQL.
 
 1. Finds the newest saved hour and goes back five days, because files can arrive late.
 2. Downloads PM2.5 from the OpenAQ archive and weather from Open-Meteo.
-3. Rejects bad values: negative numbers, and 985, which the monitor reports at its limit or when faulty.
+3. Rejects bad values: negative numbers, and 985 or more, which the monitors report at their limit or when faulty.
 4. Saves new hours and updates changed ones, so running it twice is safe.
 5. Records the run, so failures are easy to see in the admin site.
 
@@ -37,6 +49,8 @@ python manage.py migrate
 python manage.py collect
 python manage.py test
 ```
+
+To open the analysis notebook, also run `pip install -r requirements-analysis.txt`, then `jupyter lab`.
 
 ## Data sources
 
